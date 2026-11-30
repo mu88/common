@@ -7,11 +7,11 @@ on:
         description: 'The key of the Sonar project to analyze'
         type: string
         required: true
-      sonar-enabled:
-        description: 'Whether to run SonarQube analysis in the unit and integration test job'
-        type: boolean
+      runs-on:
+        description: 'The runner label for the .NET unit and integration test and SonarQube job (e.g. a Windows runner for covered Windows tests)'
+        type: string
         required: false
-        default: true
+        default: 'ubuntu-latest'
       docker-attest-provenance-and-sbom:
         description: 'Whether to attest Docker image build provenance and SBOM'
         type: boolean
@@ -26,6 +26,11 @@ on:
         type: boolean
         required: false
         default: true
+      dotnet-test-filter:
+        description: 'The .NET test filter for the unit and integration test run'
+        type: string
+        required: false
+        default: 'TestCategory=Unit|TestCategory=Integration'
       dotnet-test-additional-params-unit-integration-tests:
         description: 'Any additional parameters for the .NET unit and integration test run'
         type: string
@@ -39,7 +44,7 @@ on:
         description: 'Any additional parameters for the .NET Sonar scan'
         type: string
         required: false
-        default: '/s:$GITHUB_WORKSPACE/SonarQube.Analysis.xml'
+        default: '/s:$env:GITHUB_WORKSPACE/SonarQube.Analysis.xml'
 
     secrets:
       sonar-token:
@@ -93,7 +98,11 @@ jobs:
 
   unit_integration_tests_and_sonar:
     name: '.NET Unit & Integration Tests and SonarQube'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
+
+    defaults:
+      run:
+        shell: pwsh
 
     steps:
       - name: Check out code
@@ -107,7 +116,6 @@ jobs:
           global-json-file: global.json
 
       - name: Set up JDK
-        if: inputs.sonar-enabled
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: microsoft
@@ -142,23 +150,21 @@ jobs:
         run: dotnet restore
 
       - name: Restore SonarQube packages from cache
-        if: inputs.sonar-enabled
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           key: sonar-${{ runner.os }}
           path: ~/.sonar/cache
 
       - name: Begin SonarQube scan for .NET
-        if: inputs.sonar-enabled
         env:
           ENV_SONAR_TOKEN: ${{ secrets.sonar-token }}
         run: |
-          dotnet tool run dotnet-sonarscanner \
-            begin \
-            /k:${{ inputs.sonar-key }} \
-            /o:mu88 \
-            /d:sonar.token=${{ env.ENV_SONAR_TOKEN }} \
-            /d:sonar.cs.vscoveragexml.reportsPaths=Tests/coverage.xml \
+          dotnet tool run dotnet-sonarscanner `
+            begin `
+            /k:${{ inputs.sonar-key }} `
+            /o:mu88 `
+            /d:sonar.token="$env:ENV_SONAR_TOKEN" `
+            /d:sonar.cs.vscoveragexml.reportsPaths=Tests/coverage.xml `
             ${{ inputs.sonar-additional-params }}
 
       - name: .NET Build
@@ -166,21 +172,20 @@ jobs:
 
       - name: Run .NET unit and integration tests and collect coverage
         run: |
-          dotnet tool run dotnet-coverage collect \
-            --output Tests/coverage.xml \
-            --output-format xml \
-            --settings coverage.settings.xml \
-            -- dotnet test \
-              --no-build \
-              --filter 'TestCategory=Unit|TestCategory=Integration' \
-              --logger trx \
+          dotnet tool run dotnet-coverage collect `
+            --output Tests/coverage.xml `
+            --output-format xml `
+            --settings coverage.settings.xml `
+            -- dotnet test `
+              --no-build `
+              --filter '${{ inputs.dotnet-test-filter }}' `
+              --logger trx `
               ${{ inputs.dotnet-test-additional-params-unit-integration-tests }}
 
       - name: End SonarQube scan for .NET
-        if: inputs.sonar-enabled
         env:
           ENV_SONAR_TOKEN: ${{ secrets.sonar-token }}
-        run: dotnet tool run dotnet-sonarscanner end /d:sonar.token=${{ env.ENV_SONAR_TOKEN }}
+        run: dotnet tool run dotnet-sonarscanner end /d:sonar.token="$env:ENV_SONAR_TOKEN"
 
       - name: Publish test report
         uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3
