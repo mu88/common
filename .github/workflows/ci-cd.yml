@@ -7,6 +7,11 @@ on:
         description: 'The key of the Sonar project to analyze'
         type: string
         required: true
+      sonar-enabled:
+        description: 'Whether to run SonarQube analysis in the unit and integration test job'
+        type: boolean
+        required: false
+        default: true
       docker-attest-provenance-and-sbom:
         description: 'Whether to attest Docker image build provenance and SBOM'
         type: boolean
@@ -102,6 +107,7 @@ jobs:
           global-json-file: global.json
 
       - name: Set up JDK
+        if: inputs.sonar-enabled
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: microsoft
@@ -136,12 +142,14 @@ jobs:
         run: dotnet restore
 
       - name: Restore SonarQube packages from cache
+        if: inputs.sonar-enabled
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           key: sonar-${{ runner.os }}
           path: ~/.sonar/cache
 
       - name: Begin SonarQube scan for .NET
+        if: inputs.sonar-enabled
         env:
           ENV_SONAR_TOKEN: ${{ secrets.sonar-token }}
         run: |
@@ -169,6 +177,7 @@ jobs:
               ${{ inputs.dotnet-test-additional-params-unit-integration-tests }}
 
       - name: End SonarQube scan for .NET
+        if: inputs.sonar-enabled
         env:
           ENV_SONAR_TOKEN: ${{ secrets.sonar-token }}
         run: dotnet tool run dotnet-sonarscanner end /d:sonar.token=${{ env.ENV_SONAR_TOKEN }}
