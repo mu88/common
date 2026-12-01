@@ -107,6 +107,8 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
 
       - name: Set up .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
@@ -165,6 +167,7 @@ jobs:
             /o:mu88 `
             /d:sonar.token="$env:ENV_SONAR_TOKEN" `
             /d:sonar.cs.vscoveragexml.reportsPaths=Tests/coverage.xml `
+            /d:sonar.qualitygate.wait=true `
             ${{ inputs.sonar-additional-params }}
 
       - name: .NET Build
