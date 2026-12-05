@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 env:
-  RENOVATE_VERSION: "44.241.0"
+  RENOVATE_VERSION: "44.257.7"
 
 jobs:
   validate:
