@@ -3,12 +3,24 @@
   "extends": [
     "github>mu88/common//renovate/default.json5"
   ],
+  "ignorePresets": [
+    "group:all"
+  ],
   "devcontainer": {
     "managerFilePatterns": [
       "/^devcontainers\\/\\S+\\/devcontainer\\.json$/"
     ]
   },
   "packageRules": [
+    {
+      "groupName": "all dependencies except Renovate",
+      "groupSlug": "all",
+      "matchPackageNames": [
+        "!renovatebot/renovate",
+        "!dotnet-sdk"
+      ],
+      "separateMajorMinor": false
+    },
     {
       "description": "Batch Renovate self-updates into a short Monday window",
       "matchPackageNames": [
