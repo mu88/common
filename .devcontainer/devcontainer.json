@@ -2,6 +2,6 @@
     "name": "Node / devcontainers-cli",
     "image": "ghcr.io/mu88/devcontainers-node-devcontainer-cli:latest",
     "containerEnv": {
-      "dotnet_sdk_version": "11.0.100"
+      "dotnet_sdk_version": "11.0.101"
     }
   }
