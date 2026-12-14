@@ -444,6 +444,7 @@ jobs:
 
     outputs:
       digests: ${{ steps.extract-digests.outputs.digests }}
+      snapshot_keys: ${{ steps.extract-digests.outputs.snapshot_keys }}
       image_name: ${{ steps.build-and-push-docker.outputs.image_name }}
       image_names: ${{ steps.build-and-push-docker.outputs.image_names }}
 
@@ -551,6 +552,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
 
           $digests = New-Object System.Collections.Generic.List[string]
+          $snapshotKeys = @{}
 
           # Read the JSON file to get the list of generated images
           $raw = Get-Content -Raw -Path "${{ runner.temp }}/BuildOutput.json"
@@ -560,6 +562,7 @@ jobs:
 
           foreach ($item in $msBuildOutput.Items.GeneratedImages) {
             $fullyQualifiedImageWithTag = $item.FullyQualifiedImageWithTag
+            $isReleaseAlias = $item.ImageTag -in @('latest', 'latest-chiseled')
             Write-Host "Processing image: $fullyQualifiedImageWithTag"
             docker pull $fullyQualifiedImageWithTag
 
@@ -572,6 +575,10 @@ jobs:
                 if (-not [string]::IsNullOrWhiteSpace($platformDigest)) {
                   Write-Host "Found platform digest: $platformDigest"
                   $digests.Add($platformDigest.Trim())
+                  if ($isReleaseAlias) {
+                    $platformName = (@($platform.platform.os, $platform.platform.architecture, $platform.platform.variant) | Where-Object { $_ }) -join '-'
+                    $snapshotKeys[$platformDigest.Trim()] = "${fullyQualifiedImageWithTag}:$platformName"
+                  }
                 }
               }
             }
@@ -585,6 +592,12 @@ jobs:
             }
             if (-not [string]::IsNullOrWhiteSpace($digestOutput)) {
               $digests.Add($digestOutput.Trim())
+            }
+            # Single-platform images have no platform list in their manifest.
+            if ($isReleaseAlias -and -not $manifestJson.manifests -and $digestOutput) {
+              $platform = docker image inspect --format '{{json .}}' $fullyQualifiedImageWithTag | ConvertFrom-Json
+              $platformName = (@($platform.Os, $platform.Architecture, $platform.Variant) | Where-Object { $_ }) -join '-'
+              $snapshotKeys[$digestOutput.Trim()] = "${fullyQualifiedImageWithTag}:$platformName"
             }
           }
 
@@ -609,6 +622,7 @@ jobs:
           }
 
           Write-Output "digests=$json" >> $env:GITHUB_OUTPUT
+          "snapshot_keys=$($snapshotKeys | ConvertTo-Json -Compress)" >> $env:GITHUB_OUTPUT
 
   attest_provenance_sbom:
     name: 'Attest Docker image build provenance and SBOM'
@@ -644,8 +658,9 @@ jobs:
       - name: Generate SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
-          dependency-snapshot: true
-          dependency-snapshot-correlator: ${{ needs.docker.outputs.image_name }}@${{ matrix.digest }}
+          # Only release platforms update the graph; manifest-list digests still receive attestations.
+          dependency-snapshot: ${{ needs.determine_release_information.outputs.is_release == 'true' && fromJson(needs.docker.outputs.snapshot_keys)[matrix.digest] != '' }}
+          dependency-snapshot-correlator: ${{ fromJson(needs.docker.outputs.snapshot_keys)[matrix.digest] }}
           image: ${{ needs.docker.outputs.image_name }}@${{ matrix.digest }}
           output-file: sbom.json
 
