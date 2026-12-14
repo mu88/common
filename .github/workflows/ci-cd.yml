@@ -379,22 +379,23 @@ jobs:
             exit 0
           }
 
-          # Generate release notes (non-fatal) and save to runner temp
+          # Generate release notes and save to runner temp
           $releaseNotesFile = Join-Path $env:RUNNER_TEMP 'release_notes.md'
           & dotnet tool run versionize changelog -v ${{ steps.determine-release-information.outputs.release_version }} > $releaseNotesFile
+          if ($LASTEXITCODE -ne 0) { throw 'Versionize changelog generation failed.' }
           $release_notes = Get-Content -Path $releaseNotesFile -Raw
           Write-Host 'Determined release notes:'
           Write-Host $release_notes
 
           if ([string]::IsNullOrWhiteSpace($release_notes)) {
-            Write-Error 'No release notes determined, something went wrong.'
-            exit 1
+            $release_notes = 'Maintenance release. No changelog entries were generated.'
+            Set-Content -Path $releaseNotesFile -Value $release_notes -Encoding utf8NoBOM
           }
 
           # Use GitHub Actions multiline output syntax to safely pass release notes
-          Add-Content -Path $env:GITHUB_OUTPUT -Value 'release_notes<<EOF'
-          Get-Content -Path $releaseNotesFile | ForEach-Object { Add-Content -Path $env:GITHUB_OUTPUT -Value $_ }
-          Add-Content -Path $env:GITHUB_OUTPUT -Value 'EOF'
+          'release_notes<<EOF' >> $env:GITHUB_OUTPUT
+          Get-Content -Path $releaseNotesFile | ForEach-Object { $_ >> $env:GITHUB_OUTPUT }
+          'EOF' >> $env:GITHUB_OUTPUT
 
       - name: Bump pre-release version
         id: bump-prerelease-version
